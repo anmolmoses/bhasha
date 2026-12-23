@@ -3,6 +3,8 @@ package com.yourapp.bhasha
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
 import androidx.annotation.NonNull
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -36,7 +38,22 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         // Lets permission requests use startActivityForResult while we are up.
         BhashaChannel.bindActivity(this)
+        migrateExistingOverlayChoice()
         maybeRequestMicPermission(intent)
+    }
+
+    /** Existing installs had permission but no durable enabled preference. */
+    private fun migrateExistingOverlayChoice() {
+        if (OverlayPreferences.hasEnabledChoice(this) || !Settings.canDrawOverlays(this)) {
+            return
+        }
+        OverlayPreferences.setEnabled(this, true)
+        val serviceIntent = Intent(this, OverlayService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent)
+        } else {
+            startService(serviceIntent)
+        }
     }
 
     /** The bubble sends the parent here when they hold it without RECORD_AUDIO. */

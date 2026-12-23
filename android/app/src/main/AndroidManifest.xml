@@ -17,6 +17,7 @@
 
     <!-- One-shot screen capture behind the double-tap screen translation. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 
     <!-- BhashaApplication owns the process-scoped FlutterEngine so the overlay
          can reach Dart while MainActivity is destroyed. -->
@@ -46,6 +47,16 @@
         <service android:name=".OverlayService" android:enabled="true" android:exported="false" android:foregroundServiceType="specialUse|microphone">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="overlay"/>
         </service>
+
+        <receiver
+            android:name=".OverlayBootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".ScreenCaptureService"

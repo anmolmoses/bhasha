@@ -57,6 +57,16 @@ class PlatformService {
     }
   }
 
+  Future<bool> checkOverlayEnabled() async {
+    try {
+      final result = await platform.invokeMethod('checkOverlayEnabled');
+      return result as bool;
+    } catch (e) {
+      print('Error checking floating bubble state: $e');
+      return false;
+    }
+  }
+
   Future<bool> checkOverlayPermission() async {
     try {
       final result = await platform.invokeMethod('checkOverlayPermission');

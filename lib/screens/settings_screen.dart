@@ -63,11 +63,13 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _refreshPermissions() async {
     final overlayGranted = await _platform.checkOverlayPermission();
+    final overlayEnabled = await _platform.checkOverlayEnabled();
     final accessibilityEnabled = await _platform.checkAccessibilityPermission();
 
     if (mounted) {
       setState(() {
         _overlayPermissionGranted = overlayGranted;
+        _overlayServiceRunning = overlayGranted && overlayEnabled;
         _accessibilityEnabled = accessibilityEnabled;
         // The parent may have changed language from the bubble while this
         // screen sat in the background. Show what the bubble is using, not
@@ -101,6 +103,8 @@ class _SettingsScreenState extends State<SettingsScreen>
 
     // Check permissions
     _overlayPermissionGranted = await _platform.checkOverlayPermission();
+    _overlayServiceRunning =
+        _overlayPermissionGranted && await _platform.checkOverlayEnabled();
     _accessibilityEnabled = await _platform.checkAccessibilityPermission();
     _contextualTranslateEnabled =
         await _platform.checkContextualTranslateEnabled();

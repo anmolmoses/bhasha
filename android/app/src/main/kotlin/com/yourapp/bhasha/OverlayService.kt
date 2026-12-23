@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.view.*
 import android.widget.*
 import androidx.core.app.NotificationCompat
@@ -25,7 +26,7 @@ import java.io.File
 
 class OverlayService : Service() {
     private var windowManager: WindowManager? = null
-    private var floatingView: Button? = null
+    private var floatingView: TextView? = null
     private var statusBubble: View? = null
     private var statusText: TextView? = null
     private var processingBubble: View? = null
@@ -37,6 +38,8 @@ class OverlayService : Service() {
     private var languageChip: TextView? = null
     private var chipParams: WindowManager.LayoutParams? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
+    private var statusParams: WindowManager.LayoutParams? = null
+    private var undoParams: WindowManager.LayoutParams? = null
 
     /** Double-tap detection for screen translation. */
     private var lastTapAt = 0L
@@ -117,11 +120,28 @@ class OverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        if (!Settings.canDrawOverlays(this)) {
+            OverlayPreferences.setEnabled(this, false)
+            stopSelf()
+            return
+        }
         instance = this
         createNotificationChannel()
         startAsOverlayService()
         createFloatingButton()
         createLanguageChip()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!Settings.canDrawOverlays(this)) {
+            OverlayPreferences.setEnabled(this, false)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        // A successfully running service is authoritative. This also migrates
+        // parents who enabled the bubble before the preference existed.
+        OverlayPreferences.setEnabled(this, true)
+        return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -208,20 +228,22 @@ class OverlayService : Service() {
     private fun createFloatingButton() {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val displayMetrics = resources.displayMetrics
-        val screenHeight = displayMetrics.heightPixels
 
-        val button = Button(this).apply {
+        val button = TextView(this).apply {
             text = idleButtonLabel()
-            textSize = 24f
+            textSize = 22f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
             background = createCircleBackground()
-            stateListAnimator = null
-            elevation = 12f
+            elevation = 10f
             setPadding(0, 0, 0, 0)
+            contentDescription = "Bhasha quick translate"
         }
 
-        val size = (56 * displayMetrics.density).toInt()
+        val size = (60 * displayMetrics.density).toInt()
+        val savedPosition = OverlayPreferences.position(this)
         val params = WindowManager.LayoutParams(
             size,
             size,
@@ -233,17 +255,18 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = 20
-            y = 200
+            x = savedPosition?.first ?: (16 * displayMetrics.density).toInt()
+            y = savedPosition?.second ?: (160 * displayMetrics.density).toInt()
         }
+        constrainBubble(params, size)
         bubbleParams = params
 
-        // Make draggable with dismiss zone
+        // Make draggable. The bubble is never dismissed by a drag: a parent
+        // can disable it explicitly in Bhasha settings.
         var initialX = 0
         var initialY = 0
         var initialTouchX = 0f
         var initialTouchY = 0f
-        val dismissZoneHeight = screenHeight * 0.15  // Bottom 15% of screen
         val dragSlop = 10 * displayMetrics.density
 
         button.setOnTouchListener { view, event ->
@@ -271,21 +294,10 @@ class OverlayService : Service() {
 
                     params.x = initialX + (initialTouchX - event.rawX).toInt()
                     params.y = initialY + (event.rawY - initialTouchY).toInt()
-
-                    // Visual feedback when in dismiss zone
-                    val isInDismissZone = event.rawY > (screenHeight - dismissZoneHeight)
-                    if (isInDismissZone) {
-                        view.alpha = 0.5f
-                        view.scaleX = 0.8f
-                        view.scaleY = 0.8f
-                    } else {
-                        view.alpha = 1f
-                        view.scaleX = 1f
-                        view.scaleY = 1f
-                    }
+                    constrainBubble(params, size)
 
                     windowManager?.updateViewLayout(button, params)
-                    positionLanguageChip()
+                    positionAttachedViews()
                     true
                 }
                 MotionEvent.ACTION_UP -> {
@@ -305,14 +317,14 @@ class OverlayService : Service() {
                     val deltaX = kotlin.math.abs(event.rawX - initialTouchX)
                     val deltaY = kotlin.math.abs(event.rawY - initialTouchY)
 
-                    // Check if dropped in dismiss zone
-                    if (event.rawY > (screenHeight - dismissZoneHeight)) {
-                        // Dismiss the floating button
-                        showToast(str("bubble_dismissed"))
-                        stopSelf()
-                    } else if (deltaX < dragSlop && deltaY < dragSlop) {
+                    if (deltaX < dragSlop && deltaY < dragSlop) {
                         // It's a click, not a drag
                         handleTap()
+                    } else {
+                        snapBubbleToEdge(params, size)
+                        windowManager?.updateViewLayout(button, params)
+                        positionAttachedViews()
+                        OverlayPreferences.setPosition(this, params.x, params.y)
                     }
                     true
                 }
@@ -329,6 +341,18 @@ class OverlayService : Service() {
 
         windowManager?.addView(button, params)
         floatingView = button
+    }
+
+    private fun constrainBubble(params: WindowManager.LayoutParams, size: Int) {
+        val metrics = resources.displayMetrics
+        params.x = params.x.coerceIn(0, (metrics.widthPixels - size).coerceAtLeast(0))
+        params.y = params.y.coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
+    }
+
+    private fun snapBubbleToEdge(params: WindowManager.LayoutParams, size: Int) {
+        val maxX = (resources.displayMetrics.widthPixels - size).coerceAtLeast(0)
+        params.x = if (params.x < maxX / 2) 0 else maxX
+        constrainBubble(params, size)
     }
 
     private fun idleButtonLabel(): String = when (getCurrentActionType()) {
@@ -392,34 +416,69 @@ class OverlayService : Service() {
         windowManager?.addView(chip, params)
         languageChip = chip
         positionLanguageChip()
+        chip.post { positionLanguageChip() }
     }
 
     /**
-     * Keeps the chip under the bubble, flipping above it when the parent has
-     * dragged the bubble far enough down that there is no room below.
+     * Keeps the chip beside the bubble and switches sides near a screen edge.
+     * It never occupies the bubble's touch target.
      */
     private fun positionLanguageChip() {
         val chip = languageChip ?: return
         val params = chipParams ?: return
         val bubble = bubbleParams ?: return
         val density = resources.displayMetrics.density
-        val bubbleSize = (56 * density).toInt()
+        val bubbleSize = (60 * density).toInt()
+        val chipWidth = chip.measuredWidth.takeIf { it > 0 } ?: (72 * density).toInt()
         val chipHeight = (22 * density).toInt()
-        val gap = (6 * density).toInt()
-        val screenHeight = resources.displayMetrics.heightPixels
+        val gap = (8 * density).toInt()
+        val screenWidth = resources.displayMetrics.widthPixels
 
-        val below = bubble.y + bubbleSize + gap
-        params.x = bubble.x
-        params.y = if (below + chipHeight > screenHeight) {
-            (bubble.y - chipHeight - gap).coerceAtLeast(0)
+        val bubbleIsOnRight = bubble.x < (screenWidth - bubbleSize) / 2
+        params.x = if (bubbleIsOnRight) {
+            bubble.x + bubbleSize + gap
         } else {
-            below
+            (bubble.x - chipWidth - gap).coerceAtLeast(0)
         }
+        params.y = (bubble.y + (bubbleSize - chipHeight) / 2).coerceAtLeast(0)
 
         try {
             windowManager?.updateViewLayout(chip, params)
         } catch (_: IllegalArgumentException) {
             // The chip was already torn down.
+        }
+    }
+
+    private fun positionAttachedViews() {
+        positionLanguageChip()
+        statusBubble?.let { view ->
+            statusParams?.let { params -> positionTransientView(view, params) }
+        }
+        undoView?.let { view ->
+            undoParams?.let { params -> positionTransientView(view, params) }
+        }
+    }
+
+    /** Places temporary feedback above or below the bubble without covering it. */
+    private fun positionTransientView(view: View, params: WindowManager.LayoutParams) {
+        val bubble = bubbleParams ?: return
+        val density = resources.displayMetrics.density
+        val bubbleSize = (60 * density).toInt()
+        val gap = (10 * density).toInt()
+        val estimatedHeight = view.measuredHeight.takeIf { it > 0 } ?: (48 * density).toInt()
+        val screenHeight = resources.displayMetrics.heightPixels
+        val below = bubble.y + bubbleSize + gap
+
+        params.x = bubble.x
+        params.y = if (below + estimatedHeight <= screenHeight) {
+            below
+        } else {
+            (bubble.y - estimatedHeight - gap).coerceAtLeast(0)
+        }
+        try {
+            windowManager?.updateViewLayout(view, params)
+        } catch (_: IllegalArgumentException) {
+            // The transient view was already torn down.
         }
     }
 
@@ -853,6 +912,9 @@ class OverlayService : Service() {
         windowManager?.addView(bubble, params)
         statusBubble = bubble
         statusText = text
+        statusParams = params
+        positionTransientView(bubble, params)
+        bubble.post { positionTransientView(bubble, params) }
     }
 
     private fun hideStatus() {
@@ -861,6 +923,7 @@ class OverlayService : Service() {
         }
         statusBubble = null
         statusText = null
+        statusParams = null
     }
 
     // ---------------------------------------------------------------------
@@ -920,6 +983,9 @@ class OverlayService : Service() {
 
         windowManager?.addView(pill, params)
         undoView = pill
+        undoParams = params
+        positionTransientView(pill, params)
+        pill.post { positionTransientView(pill, params) }
 
         val timeout = Runnable { hideUndo() }
         undoTimeout = timeout
@@ -933,10 +999,12 @@ class OverlayService : Service() {
             windowManager?.removeView(it)
         }
         undoView = null
+        undoParams = null
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        if (instance === this) instance = null
         cancelHold()
         if (voiceCapture.isRecording) {
             voiceCapture.cancel()

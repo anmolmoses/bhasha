@@ -26,9 +26,9 @@ comes back in your target language, because that is the one you read.
 To pin a single direction instead, turn off **Settings → Auto-flip between
 these two**.
 
-### The chip under the bubble
+### The chip beside the bubble
 
-A small chip sits under the floating bubble and always shows where you stand:
+A small chip sits beside the floating bubble without covering it and always shows where you stand:
 
 - `KN⇄EN` means auto-flip is on between Kannada and English.
 - `→EN` means everything goes into English, whatever you write.
@@ -81,6 +81,8 @@ Bhasha checks the key with Sarvam when you save it, so a typo is caught immediat
 3. Under "One-Tap Translation", grant the Overlay permission and enable the Bhasha Accessibility Service
 4. Choose "Translate" or "Grammar" as the One-Tap Action
 5. Toggle "Floating bubble active" to ON
+
+The bubble stays enabled across app restarts, updates, and phone reboots. Drag it to move it; it snaps to a screen edge and remembers that position. To disable it, use the "Floating bubble active" switch rather than dragging it away.
 
 **Using the floating bubble**:
 

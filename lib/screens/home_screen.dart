@@ -71,14 +71,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _checkPermissions() async {
     final overlayGranted = await _platform.checkOverlayPermission();
+    final overlayEnabled = await _platform.checkOverlayEnabled();
     final accessibilityEnabled = await _platform.checkAccessibilityPermission();
 
     if (mounted) {
       setState(() {
         _overlayPermissionGranted = overlayGranted;
         _accessibilityEnabled = accessibilityEnabled;
-        // Bubble is considered active if overlay is running (we'll track this properly)
-        _bubbleActive = overlayGranted && accessibilityEnabled;
+        _bubbleActive = overlayGranted && overlayEnabled;
       });
     }
   }

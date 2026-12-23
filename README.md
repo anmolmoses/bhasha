@@ -48,7 +48,7 @@ Two things keep language switching out of Settings, where it used to force the p
 
 Auto-flip applies to one-tap translation and hold-to-speak. Screen translation always renders into the target language, because a screen is someone else's text and there is no direction to reverse.
 
-**The language chip** sits under the bubble and always shows the current pair — `KN⇄EN` with auto-flip on, `→EN` with a fixed direction. Tapping it opens a picker drawn over the current app, so the language can be changed without leaving it. The bubble's own tap, double tap and long press are already the three actions, so the chip is a separate touch target rather than a fourth gesture.
+**The language chip** sits beside the bubble without covering its touch target and always shows the current pair — `KN⇄EN` with auto-flip on, `→EN` with a fixed direction. Tapping it opens a picker drawn over the current app, so the language can be changed without leaving it. The bubble's own tap, double tap and long press are already the three actions, so the chip is a separate touch target rather than a fourth gesture.
 
 A pick made from the chip is carried to Dart with the next request and saved, so the in-app Settings screen and the bubble never disagree about the current language.
 
@@ -112,6 +112,8 @@ Android does not allow apps to enable overlay or accessibility access silently. 
 3. Grant access to the **Bhasha Accessibility Service**.
 4. Choose Translate or Grammar as the **One-Tap Action**.
 5. Turn on **Floating bubble active**.
+
+Once enabled, the bubble remains opted in across app restarts, Android process recovery, app updates, and device reboots. Dragging it snaps it to a screen edge and saves its position; dragging never disables it. Turn it off explicitly from Bhasha Settings.
 
 ### Translate or correct text in another app
 

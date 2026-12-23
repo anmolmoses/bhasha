@@ -78,6 +78,7 @@ object BhashaChannel {
      */
     fun onOverlayPermissionResult() {
         if (canDrawOverlays()) {
+            appContext?.let { OverlayPreferences.setEnabled(it, true) }
             startOverlayService()
         }
     }
@@ -287,6 +288,7 @@ object BhashaChannel {
     ) {
         when (method) {
             "startOverlayService" -> {
+                appContext?.let { OverlayPreferences.setEnabled(it, true) }
                 if (canDrawOverlays()) {
                     startOverlayService()
                     result.success(true)
@@ -296,9 +298,13 @@ object BhashaChannel {
                 }
             }
             "stopOverlayService" -> {
+                appContext?.let { OverlayPreferences.setEnabled(it, false) }
                 appContext?.stopService(Intent(appContext, OverlayService::class.java))
                 result.success(true)
             }
+            "checkOverlayEnabled" -> result.success(
+                appContext?.let { OverlayPreferences.isEnabled(it) } ?: false
+            )
             "checkOverlayPermission" -> result.success(canDrawOverlays())
             "requestOverlayPermission" -> {
                 requestOverlayPermission()
